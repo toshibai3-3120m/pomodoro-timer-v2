@@ -3,6 +3,7 @@
 // Dialog IDs
 #define IDD_SETTINGS 100
 #define IDD_ABOUT 101
+#define IDI_ICON1 101
 #define IDC_POMODORO 101
 #define IDC_SHORT_BREAK 102
 #define IDC_LONG_BREAK 103

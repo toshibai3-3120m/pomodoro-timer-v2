@@ -21,6 +21,7 @@ jobs:
         shell: msys2 {0}
         run: |
           mkdir -p build
+          rm -f pomodoro-timer_res.o build/pomodoro-timer_res.o
           windres pomodoro-timer.rc -o build/pomodoro-timer_res.o
 
       - name: Compile executable

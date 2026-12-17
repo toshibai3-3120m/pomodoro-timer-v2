@@ -533,10 +533,12 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
         FillRect(hdc, &rightBar, pauseBrush);
         DeleteObject(pauseBrush);
     } else {
-        int fontHeight = wcslen(text) >= 3 ? 34 : 44;
+        size_t textLength = wcslen(text);
+        int fontHeight = textLength >= 3 ? 34 : (textLength == 1 ? 68 : 64);
+        int fontWidth = textLength == 2 ? 28 : 0;
         HFONT hFont = CreateFontW(
-            fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+            fontHeight, fontWidth, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
             DEFAULT_PITCH | FF_SWISS, L"Arial"
         );
         if (!hFont) {
