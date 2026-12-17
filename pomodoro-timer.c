@@ -268,6 +268,7 @@ static HICON g_shell_icon = NULL;
 static BOOL g_shell_icon_owned = FALSE;
 static wchar_t last_text[16] = {0};
 static int last_dots = -1;
+static int last_paused = -1;
 static int screenWidth = 0, screenHeight = 0;
 static HWND g_hToastWnd = NULL;
 static HWND g_main_hwnd = NULL; // main invisible window handle
@@ -468,7 +469,8 @@ void RefreshMenuText(void) {
 // Create dynamic tray icon with text and dots
 HICON create_tray_icon(const wchar_t* text, int dots) {
     // Return cached icon if nothing has changed
-    if (last_icon && wcscmp(text, last_text) == 0 && dots == last_dots) {
+    if (last_icon && wcscmp(text, last_text) == 0 && dots == last_dots &&
+        is_paused == last_paused) {
         return last_icon;
     }
 
@@ -492,8 +494,9 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
     }
     SelectObject(hdc, hBitmap);
 
-    // Draw background (dark red)
-    HBRUSH bgBrush = CreateSolidBrush(RGB(139, 0, 0));
+    // Draw the paused state with a high-contrast background and pause symbol.
+    COLORREF backgroundColor = is_paused ? RGB(250, 204, 21) : RGB(139, 0, 0);
+    HBRUSH bgBrush = CreateSolidBrush(backgroundColor);
     RECT rect = {0, 0, 32, 32};
     if (bgBrush) {
         FillRect(hdc, &rect, bgBrush);
@@ -504,46 +507,60 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
         return NULL;
     }
 
-    // Set up text rendering
-    HFONT hFont = CreateFontW(
-        27, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-        DEFAULT_PITCH | FF_SWISS, L"Arial"
-    );
-    if (!hFont) {
-        DeleteDC(hdc);
-        DeleteObject(hBitmap);
-        return NULL;
+    if (is_paused) {
+        HBRUSH pauseBrush = CreateSolidBrush(RGB(30, 30, 30));
+        if (!pauseBrush) {
+            DeleteDC(hdc);
+            DeleteObject(hBitmap);
+            return NULL;
+        }
+        RECT leftBar = {9, 7, 14, 25};
+        RECT rightBar = {18, 7, 23, 25};
+        FillRect(hdc, &leftBar, pauseBrush);
+        FillRect(hdc, &rightBar, pauseBrush);
+        DeleteObject(pauseBrush);
+    } else {
+        // Set up text rendering
+        HFONT hFont = CreateFontW(
+            27, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+            DEFAULT_PITCH | FF_SWISS, L"Arial"
+        );
+        if (!hFont) {
+            DeleteDC(hdc);
+            DeleteObject(hBitmap);
+            return NULL;
+        }
+        HFONT oldFont = (HFONT)SelectObject(hdc, hFont);
+        SetTextColor(hdc, RGB(255, 255, 255));
+        SetBkMode(hdc, TRANSPARENT);
+
+        // Draw text centered
+        SIZE textSize = {0, 0};
+        GetTextExtentPoint32W(hdc, text, (int)wcslen(text), &textSize);
+        int textX = (32 - textSize.cx) / 2;
+        int textY = (32 - textSize.cy) / 2 - 2;
+
+        // Slight adjustment for play button
+        if (wcscmp(text, L"\u25BA") == 0) {
+            textX += 2;
+        }
+
+        TextOutW(hdc, textX, textY, text, wcslen(text));
+
+        // Draw progress dots (light green)
+        HBRUSH dotBrush = CreateSolidBrush(RGB(144, 238, 144));
+        HBRUSH oldBrush = dotBrush ? (HBRUSH)SelectObject(hdc, dotBrush) : NULL;
+        if (dotBrush && oldBrush) for (int i = 0; i < dots && i < 4; i++) {
+            int dotX = 4 + i * 8;
+            int dotY = 30;
+            Ellipse(hdc, dotX - 3, dotY - 3, dotX + 3, dotY + 3);
+        }
+        if (oldBrush) SelectObject(hdc, oldBrush);
+        if (dotBrush) DeleteObject(dotBrush);
+        if (oldFont) SelectObject(hdc, oldFont);
+        DeleteObject(hFont);
     }
-    HFONT oldFont = (HFONT)SelectObject(hdc, hFont);
-    SetTextColor(hdc, RGB(255, 255, 255));
-    SetBkMode(hdc, TRANSPARENT);
-
-    // Draw text centered
-    SIZE textSize = {0, 0};
-    GetTextExtentPoint32W(hdc, text, (int)wcslen(text), &textSize);
-    int textX = (32 - textSize.cx) / 2;
-    int textY = (32 - textSize.cy) / 2 - 2;
-
-    // Slight adjustment for play button
-    if (wcscmp(text, L"\u25BA") == 0) {
-        textX += 2;
-    }
-
-    TextOutW(hdc, textX, textY, text, wcslen(text));
-
-    // Draw progress dots (light green)
-    HBRUSH dotBrush = CreateSolidBrush(RGB(144, 238, 144));
-    HBRUSH oldBrush = dotBrush ? (HBRUSH)SelectObject(hdc, dotBrush) : NULL;
-    if (dotBrush && oldBrush) for (int i = 0; i < dots && i < 4; i++) {
-        int dotX = 4 + i * 8;
-        int dotY = 30;
-        Ellipse(hdc, dotX - 3, dotY - 3, dotX + 3, dotY + 3);
-    }
-    if (oldBrush) SelectObject(hdc, oldBrush);
-    if (dotBrush) DeleteObject(dotBrush);
-    if (oldFont) SelectObject(hdc, oldFont);
-    DeleteObject(hFont);
 
     // The icon mask must be a monochrome bitmap. For a 32-bit color icon,
     // make the mask fully opaque and use the color bitmap's alpha channel.
@@ -580,12 +597,14 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
     if (!hIcon) {
         last_dots = -1;
         last_text[0] = L'\0';
+        last_paused = -1;
         return NULL;
     }
     last_icon = hIcon;
     wcsncpy(last_text, text, sizeof(last_text)/sizeof(last_text[0]) - 1);
     last_text[sizeof(last_text)/sizeof(last_text[0]) - 1] = L'\0';
     last_dots = dots;
+    last_paused = is_paused;
 
     return hIcon;
 }
@@ -630,6 +649,7 @@ void update_tray_icon(HWND hwnd, const wchar_t* text, int dots, int seconds) {
             last_icon = NULL;
             last_text[0] = L'\0';
             last_dots = -1;
+            last_paused = -1;
         }
     }
 }

@@ -1,0 +1,30 @@
+name: Build Windows executable
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+
+      - name: Compile executable
+        shell: msys2 {0}
+        run: |
+          windres pomodoro-timer.rc -o pomodoro-timer_res.o
+          gcc -ffunction-sections -fdata-sections -s -o pomodoro-timer.exe pomodoro-timer.c pomodoro-timer_res.o -mwindows -lwinmm -Wl,--gc-sections -static-libgcc
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pomodoro-timer-windows
+          path: pomodoro-timer.exe
+          if-no-files-found: error

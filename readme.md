@@ -51,6 +51,7 @@ A simple, lightweight Pomodoro timer application that runs in the system tray. B
 - A countdown number (in minutes or seconds when below 1 minute) while a timer is running.
 
   ![Pomodoro running](images/started-pomodoro.png "Pomodoro running")
+- A bright amber background with a dark pause symbol while a timer is paused. Click the icon again to resume the countdown.
 - A play symbol (▶) when the timer is stopped.
 
   ![Pomodoro stopped](images/stopped-timer.png "Pomodoro stopped")
@@ -96,8 +97,10 @@ A simple, lightweight Pomodoro timer application that runs in the system tray. B
 ### In Windows cmd
 ```
 \mingw32\bin\windres pomodoro-timer.rc -o pomodoro-timer_res.o
-\mingw32\bin\gcc -ffunction-sections -fdata-sections -s -o pomodoro-timer pomodoro-timer.c pomodoro-timer_res.o -mwindows -lwinmm -Wl,--gc-sections -static-libgcc
+\mingw32\bin\gcc -ffunction-sections -fdata-sections -s -o pomodoro-timer.exe pomodoro-timer.c pomodoro-timer_res.o -mwindows -lwinmm -Wl,--gc-sections -static-libgcc
 ```
+
+GitHub Actions also builds the Windows executable on pushes, pull requests, and manual runs. Download `pomodoro-timer.exe` from the workflow run's `pomodoro-timer-windows` artifact.
 
 ## Configuration
 The application stores its settings in a JSON file located at:
