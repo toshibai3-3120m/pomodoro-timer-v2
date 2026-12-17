@@ -468,6 +468,8 @@ void RefreshMenuText(void) {
 
 // Create dynamic tray icon with text and dots
 HICON create_tray_icon(const wchar_t* text, int dots) {
+    enum { TRAY_ICON_SIZE = 64 };
+
     // Return cached icon if nothing has changed
     if (last_icon && wcscmp(text, last_text) == 0 && dots == last_dots &&
         is_paused == last_paused) {
@@ -479,8 +481,8 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
     if (!hdc) return NULL;
     BITMAPINFO bmi = {0};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = 32;
-    bmi.bmiHeader.biHeight = -32;
+    bmi.bmiHeader.biWidth = TRAY_ICON_SIZE;
+    bmi.bmiHeader.biHeight = -TRAY_ICON_SIZE;
     bmi.bmiHeader.biPlanes = 1;
     bmi.bmiHeader.biBitCount = 32;
     bmi.bmiHeader.biCompression = BI_RGB;
@@ -497,7 +499,7 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
     // Draw the paused state with a high-contrast background and pause symbol.
     COLORREF backgroundColor = is_paused ? RGB(250, 204, 21) : RGB(139, 0, 0);
     HBRUSH bgBrush = CreateSolidBrush(backgroundColor);
-    RECT rect = {0, 0, 32, 32};
+    RECT rect = {0, 0, TRAY_ICON_SIZE, TRAY_ICON_SIZE};
     if (bgBrush) {
         FillRect(hdc, &rect, bgBrush);
         DeleteObject(bgBrush);
@@ -514,18 +516,40 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
             DeleteObject(hBitmap);
             return NULL;
         }
-        RECT leftBar = {9, 7, 14, 25};
-        RECT rightBar = {18, 7, 23, 25};
+        RECT leftBar = {18, 14, 28, 50};
+        RECT rightBar = {36, 14, 46, 50};
         FillRect(hdc, &leftBar, pauseBrush);
         FillRect(hdc, &rightBar, pauseBrush);
         DeleteObject(pauseBrush);
     } else {
-        // Set up text rendering
-        HFONT hFont = CreateFontW(
-            27, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-            DEFAULT_PITCH | FF_SWISS, L"Arial"
-        );
+        int textLength = (int)wcslen(text);
+        int fontHeight = 52;
+        HFONT hFont = NULL;
+        SIZE textSize = {0, 0};
+        RECT textRect = {2, 2, 62, 54};
+        do {
+            hFont = CreateFontW(
+                fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                DEFAULT_PITCH | FF_SWISS, L"Arial"
+            );
+            if (!hFont) break;
+            HFONT oldFont = (HFONT)SelectObject(hdc, hFont);
+            if (!oldFont) {
+                DeleteObject(hFont);
+                hFont = NULL;
+                break;
+            }
+            GetTextExtentPoint32W(hdc, text, textLength, &textSize);
+            SelectObject(hdc, oldFont);
+            if (textSize.cx <= textRect.right - textRect.left &&
+                textSize.cy <= textRect.bottom - textRect.top) {
+                break;
+            }
+            DeleteObject(hFont);
+            hFont = NULL;
+            --fontHeight;
+        } while (fontHeight > 0);
         if (!hFont) {
             DeleteDC(hdc);
             DeleteObject(hBitmap);
@@ -535,26 +559,23 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
         SetTextColor(hdc, RGB(255, 255, 255));
         SetBkMode(hdc, TRANSPARENT);
 
-        // Draw text centered
-        SIZE textSize = {0, 0};
-        GetTextExtentPoint32W(hdc, text, (int)wcslen(text), &textSize);
-        int textX = (32 - textSize.cx) / 2;
-        int textY = (32 - textSize.cy) / 2 - 2;
+        int textX = (TRAY_ICON_SIZE - textSize.cx) / 2;
+        int textY = (textRect.top + textRect.bottom - textSize.cy) / 2;
 
         // Slight adjustment for play button
         if (wcscmp(text, L"\u25BA") == 0) {
-            textX += 2;
+            textX += 4;
         }
 
-        TextOutW(hdc, textX, textY, text, wcslen(text));
+        TextOutW(hdc, textX, textY, text, textLength);
 
         // Draw progress dots (light green)
         HBRUSH dotBrush = CreateSolidBrush(RGB(144, 238, 144));
         HBRUSH oldBrush = dotBrush ? (HBRUSH)SelectObject(hdc, dotBrush) : NULL;
         if (dotBrush && oldBrush) for (int i = 0; i < dots && i < 4; i++) {
-            int dotX = 4 + i * 8;
-            int dotY = 30;
-            Ellipse(hdc, dotX - 3, dotY - 3, dotX + 3, dotY + 3);
+            int dotX = 8 + i * 16;
+            int dotY = 60;
+            Ellipse(hdc, dotX - 6, dotY - 6, dotX + 6, dotY + 6);
         }
         if (oldBrush) SelectObject(hdc, oldBrush);
         if (dotBrush) DeleteObject(dotBrush);
@@ -565,10 +586,10 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
     // The icon mask must be a monochrome bitmap. For a 32-bit color icon,
     // make the mask fully opaque and use the color bitmap's alpha channel.
     BYTE *pixelBytes = (BYTE *)bits;
-    for (int pixel = 0; pixel < 32 * 32; ++pixel)
+    for (int pixel = 0; pixel < TRAY_ICON_SIZE * TRAY_ICON_SIZE; ++pixel)
         pixelBytes[pixel * 4 + 3] = 255;
 
-    HBITMAP hMask = CreateBitmap(32, 32, 1, 1, NULL);
+    HBITMAP hMask = CreateBitmap(TRAY_ICON_SIZE, TRAY_ICON_SIZE, 1, 1, NULL);
     HDC hdcMask = CreateCompatibleDC(hdc);
     if (!hMask || !hdcMask) {
         if (hMask) DeleteObject(hMask);
@@ -578,7 +599,7 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
         return NULL;
     }
     SelectObject(hdcMask, hMask);
-    PatBlt(hdcMask, 0, 0, 32, 32, BLACKNESS);
+    PatBlt(hdcMask, 0, 0, TRAY_ICON_SIZE, TRAY_ICON_SIZE, BLACKNESS);
 
     // Create icon
     ICONINFO iconInfo = {0};
