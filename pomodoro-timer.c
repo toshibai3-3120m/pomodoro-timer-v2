@@ -516,40 +516,29 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
             DeleteObject(hBitmap);
             return NULL;
         }
-        RECT leftBar = {18, 14, 28, 50};
-        RECT rightBar = {36, 14, 46, 50};
+        const int pauseBarWidth = 10;
+        const int pauseBarGap = 8;
+        const int pauseBarHeight = 36;
+        const int pauseBarsWidth = 2 * pauseBarWidth + pauseBarGap;
+        const int pauseStartX = (TRAY_ICON_SIZE - pauseBarsWidth) / 2;
+        const int pauseTop = (TRAY_ICON_SIZE - pauseBarHeight) / 2;
+        RECT leftBar = {
+            pauseStartX, pauseTop, pauseStartX + pauseBarWidth, pauseTop + pauseBarHeight
+        };
+        RECT rightBar = {
+            pauseStartX + pauseBarWidth + pauseBarGap, pauseTop,
+            pauseStartX + 2 * pauseBarWidth + pauseBarGap, pauseTop + pauseBarHeight
+        };
         FillRect(hdc, &leftBar, pauseBrush);
         FillRect(hdc, &rightBar, pauseBrush);
         DeleteObject(pauseBrush);
     } else {
-        int textLength = (int)wcslen(text);
-        int fontHeight = 52;
-        HFONT hFont = NULL;
-        SIZE textSize = {0, 0};
-        RECT textRect = {2, 2, 62, 54};
-        do {
-            hFont = CreateFontW(
-                fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                DEFAULT_PITCH | FF_SWISS, L"Arial"
-            );
-            if (!hFont) break;
-            HFONT oldFont = (HFONT)SelectObject(hdc, hFont);
-            if (!oldFont) {
-                DeleteObject(hFont);
-                hFont = NULL;
-                break;
-            }
-            GetTextExtentPoint32W(hdc, text, textLength, &textSize);
-            SelectObject(hdc, oldFont);
-            if (textSize.cx <= textRect.right - textRect.left &&
-                textSize.cy <= textRect.bottom - textRect.top) {
-                break;
-            }
-            DeleteObject(hFont);
-            hFont = NULL;
-            --fontHeight;
-        } while (fontHeight > 0);
+        int fontHeight = wcslen(text) >= 3 ? 34 : 44;
+        HFONT hFont = CreateFontW(
+            fontHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+            DEFAULT_PITCH | FF_SWISS, L"Arial"
+        );
         if (!hFont) {
             DeleteDC(hdc);
             DeleteObject(hBitmap);
@@ -559,15 +548,11 @@ HICON create_tray_icon(const wchar_t* text, int dots) {
         SetTextColor(hdc, RGB(255, 255, 255));
         SetBkMode(hdc, TRANSPARENT);
 
-        int textX = (TRAY_ICON_SIZE - textSize.cx) / 2;
-        int textY = (textRect.top + textRect.bottom - textSize.cy) / 2;
-
-        // Slight adjustment for play button
-        if (wcscmp(text, L"\u25BA") == 0) {
-            textX += 4;
-        }
-
-        TextOutW(hdc, textX, textY, text, textLength);
+        RECT textRect = {0, 0, TRAY_ICON_SIZE, TRAY_ICON_SIZE};
+        DrawTextW(
+            hdc, text, -1, &textRect,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX
+        );
 
         // Draw progress dots (light green)
         HBRUSH dotBrush = CreateSolidBrush(RGB(144, 238, 144));
